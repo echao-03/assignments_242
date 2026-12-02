@@ -3,7 +3,14 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
 from sklearn.decomposition import PCA
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.model_selection import train_test_split
+from sklearn.neural_network import MLPClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
+from SimpleNeuralNetwork import SimpleNeuralNetwork
 
 def parse_size(value):
     if pd.isna(value):
@@ -98,3 +105,71 @@ def compare_clusters(name, model, X_test, test_df):
     ))
 
     return clusters
+
+def neural_network_sanity_check(X_train, y_train, random_state, num_classes):
+    subset_size = 60
+    subset_indices, _ = train_test_split(
+        np.arange(y_train.size),
+        train_size=subset_size,
+        random_state=random_state,
+        stratify=y_train,
+    )
+    X_subset = X_train[:, subset_indices]
+    y_subset = y_train[subset_indices]
+
+    scratch_model = SimpleNeuralNetwork(
+        input_dim=X_subset.shape[0],
+        hidden_dim=32,
+        output_dim=num_classes,
+        random_state=random_state,
+    )
+    scratch_history = scratch_model.fit(
+        X_subset,
+        y_subset,
+        epochs=3000,
+        learning_rate=0.05,
+    )
+    scratch_probabilities, _ = scratch_model.forward(X_subset)
+    scratch_loss = scratch_model.loss(scratch_probabilities, y_subset)
+    scratch_accuracy = np.mean(
+        np.argmax(scratch_probabilities, axis=0) == y_subset
+    )
+
+    sklearn_model = MLPClassifier(
+        hidden_layer_sizes=(32,),
+        activation="relu",
+        solver="lbfgs",
+        alpha=0.0,
+        max_iter=1000,
+        random_state=random_state,
+    )
+    sklearn_model.fit(X_subset.T, y_subset)
+    sklearn_probabilities = sklearn_model.predict_proba(X_subset.T)
+    sklearn_loss = scratch_model.loss(sklearn_probabilities.T, y_subset)
+    sklearn_accuracy = np.mean(sklearn_model.predict(X_subset.T) == y_subset)
+
+    print(f"\nSanity check on the same {subset_size} training examples:")
+    print(
+        f"From-scratch NN: loss={scratch_loss:.4f}, "
+        f"accuracy={scratch_accuracy:.4f}"
+    )
+    print(
+        f"sklearn MLPClassifier: loss={sklearn_loss:.4f}, "
+        f"accuracy={sklearn_accuracy:.4f}"
+    )
+
+    return {
+        "subset_size": subset_size,
+        "y_subset": y_subset,
+        "from_scratch": {
+            "model": scratch_model,
+            "history": scratch_history,
+            "loss": scratch_loss,
+            "accuracy": scratch_accuracy,
+        },
+        "sklearn_mlp": {
+            "model": sklearn_model,
+            "loss": sklearn_loss,
+            "accuracy": sklearn_accuracy,
+        },
+    }

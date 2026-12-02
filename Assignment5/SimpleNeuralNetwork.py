@@ -2,10 +2,11 @@ import numpy as np
 
 class SimpleNeuralNetwork:
     def __init__(self, input_dim, hidden_dim, output_dim, random_state=None):
+        rng = np.random.default_rng(random_state)
         self.parameters = {
-            "W1": np.random.randn(hidden_dim, input_dim) * 0.01,
+            "W1": rng.standard_normal((hidden_dim, input_dim)) * np.sqrt(2.0 / input_dim),
             "b1": np.zeros((hidden_dim, 1)),
-            "W2": np.random.randn(output_dim, hidden_dim) * 0.01,
+            "W2": rng.standard_normal((output_dim, hidden_dim)) * np.sqrt(1.0 / hidden_dim),
             "b2": np.zeros((output_dim, 1))
             
         }
