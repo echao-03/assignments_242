@@ -12,6 +12,8 @@ class SimpleNeuralNetwork:
         }
         
         return parameters
+    
+    # Look into Geek4Geeks website on neural network
 
     def forward(self, X):
         """Compute intermediate activations and predictions."""
