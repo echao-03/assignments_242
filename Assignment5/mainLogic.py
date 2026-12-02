@@ -33,7 +33,15 @@ def parse_size(value):
     return pd.to_numeric(text, errors="coerce")
 
 
-def save_cluster_plot(X_train, X_test, clusters, ratings, n_components, output_path):
+def save_cluster_plot(
+    X_train,
+    X_test,
+    clusters,
+    ratings,
+    n_components,
+    selection_method,
+    output_path,
+):
     pca = PCA(n_components=2)
     pca.fit(X_train)
     test_projection = pca.transform(X_test)
@@ -73,9 +81,37 @@ def save_cluster_plot(X_train, X_test, clusters, ratings, n_components, output_p
     axes[1].set_ylabel(f"PC2 ({pca.explained_variance_ratio_[1]:.1%})")
     fig.colorbar(rating_plot, ax=axes[1], label="Rating")
 
-    fig.suptitle(f"GMM test-set clusters (K={n_components})")
+    fig.suptitle(
+        f"GMM test-set clusters: {selection_method} selected (K={n_components})"
+    )
     fig.savefig(output_path, dpi=180, bbox_inches="tight")
     plt.close(fig)
+
+
+def compare_clusters(name, model, X_test, test_df):
+    clusters = model.predict_proba(X_test).argmax(axis=1)
+    rating_bands = test_df["rating_band"].astype(str).to_numpy()
+
+    print(f"\n{name} model test results:")
+    print("Mean log-likelihood:", model.score_samples(X_test).mean())
+    print("ARI vs. rating bands:", adjusted_rand_score(rating_bands, clusters))
+    print("NMI vs. rating bands:", normalized_mutual_info_score(rating_bands, clusters))
+    print("Rating-band proportions within each cluster:")
+    cluster_ids = pd.Series(clusters, index=test_df.index, name="cluster")
+    print(pd.crosstab(
+        test_df["rating_band"].astype(str),
+        cluster_ids,
+        normalize="columns",
+    ))
+
+    test_summary = test_df[["Rating"]].copy()
+    test_summary["cluster"] = clusters
+    print("Raw rating summary by cluster:")
+    print(test_summary.groupby("cluster")["Rating"].agg(
+        ["count", "mean", "median", "std"]
+    ))
+
+    return clusters
 
 
 def main():
@@ -98,7 +134,7 @@ def main():
     # Rating is the external evaluation label, so keep only valid labeled rows.
     df = df[df["Rating"].between(1, 5)].copy()
 
-    # Used only to make the splits preserve a similar rating distribution.
+    # Used only for post-fit comparison with the inferred components.
     df["rating_band"] = pd.cut(
         df["Rating"],
         bins=[0, 3.5, 4.2, 5],
@@ -110,13 +146,11 @@ def main():
         df,
         test_size=0.4,
         random_state=42,
-        stratify=df["rating_band"],
     )
     validation_df, test_df = train_test_split(
         remainder_df,
         test_size=0.5,
         random_state=42,
-        stratify=remainder_df["rating_band"],
     )
 
     numeric_pipeline = Pipeline([
@@ -169,32 +203,28 @@ def main():
     best_k, best_bic, _, best_model = min(results, key=lambda result: result[1])
     print(f"\nSelected K={best_k} by training BIC ({best_bic:.2f})")
 
-    # Final evaluation on the untouched test set.
-    test_responsibilities = best_model.predict_proba(X_test)
-    test_clusters = test_responsibilities.argmax(axis=1)
-    test_rating_bands = test_df["rating_band"].astype(str).to_numpy()
-
-    print(
-        "Test mean log-likelihood:",
-        best_model.score_samples(X_test).mean(),
+    validation_best_k, _, best_validation_log_likelihood, validation_best_model = max(
+        results,
+        key=lambda result: result[2],
     )
     print(
-        "Test ARI vs. rating bands:",
-        adjusted_rand_score(test_rating_bands, test_clusters),
-    )
-    print(
-        "Test NMI vs. rating bands:",
-        normalized_mutual_info_score(test_rating_bands, test_clusters),
+        f"Selected K={validation_best_k} by validation mean log-likelihood "
+        f"({best_validation_log_likelihood:.4f})"
     )
 
-    test_summary = pd.DataFrame({
-        "cluster": test_clusters,
-        "Rating": test_df["Rating"].to_numpy(),
-    })
-    print("\nTest rating summary by cluster:")
-    print(test_summary.groupby("cluster")["Rating"].agg(
-        ["count", "mean", "median", "std"]
-    ))
+    # Compare each selected model with the external rating labels after fitting.
+    test_clusters = compare_clusters(
+        "BIC-selected",
+        best_model,
+        X_test,
+        test_df,
+    )
+    validation_best_clusters = compare_clusters(
+        "Validation-log-likelihood-selected",
+        validation_best_model,
+        X_test,
+        test_df,
+    )
 
     plot_path = Path(__file__).with_name("gmm_clusters_pca.png")
     save_cluster_plot(
@@ -203,9 +233,24 @@ def main():
         test_clusters,
         test_df["Rating"].to_numpy(),
         best_k,
+        "training BIC",
         plot_path,
     )
     print(f"\nSaved cluster visualization to: {plot_path}")
+
+    validation_plot_path = Path(__file__).with_name(
+        "gmm_clusters_validation_ll_pca.png"
+    )
+    save_cluster_plot(
+        X_train,
+        X_test,
+        validation_best_clusters,
+        test_df["Rating"].to_numpy(),
+        validation_best_k,
+        "validation log-likelihood",
+        validation_plot_path,
+    )
+    print(f"Saved validation log-likelihood cluster visualization to: {validation_plot_path}")
 
 
 if __name__ == "__main__":
