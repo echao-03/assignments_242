@@ -1,8 +1,17 @@
-
+import numpy as np
 
 class SimpleNeuralNetwork:
     def __init__(self, input_dim, hidden_dim, output_dim, random_state=None):
-        raise NotImplementedError
+        np.random.seed(random_state)
+        parameters = {
+            "W1": np.random.randn(hidden_dim, input_dim) * 0.01,
+            "b1": np.zeros((hidden_dim, 1)),
+            "W2": np.random.randn(output_dim, hidden_dim) * 0.01,
+            "b2": np.zeros((output_dim, 1))
+            
+        }
+        
+        return parameters
 
     def forward(self, X):
         """Compute intermediate activations and predictions."""

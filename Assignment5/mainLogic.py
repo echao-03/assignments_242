@@ -13,7 +13,6 @@ from GaussianMixtureEM import GaussianMixtureEM
 
 from helperFunc import save_cluster_plot, compare_clusters, parse_size
 
-
 FEATURES = ["Reviews", "Price", "Category", "Size", "Content Rating"]
 NUMERIC_FEATURES = ["Reviews", "Price", "Size"]
 CATEGORICAL_FEATURES = ["Category", "Content Rating"]
